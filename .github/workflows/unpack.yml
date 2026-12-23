@@ -1,0 +1,42 @@
+name: unpack
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack
+        run: |
+          python3 - <<'PY'
+          import zipfile, pathlib
+          z = zipfile.ZipFile('kart-repo-upload.zip')
+          names = [n for n in z.namelist() if not n.endswith('/')]
+          print(names)
+          expected = {'LICENSE', 'README.md', 'main.ts', 'vendor', 'game', 'screenshots'}
+          firsts = {n.split('/')[0] for n in names}
+          strip = ''
+          if len(firsts) == 1 and firsts.isdisjoint(expected):
+              strip = list(firsts)[0] + '/'
+          for n in names:
+              rel = n[len(strip):] if strip else n
+              if not rel or rel.startswith('../') or rel.startswith('__MACOSX/') or '/__MACOSX/' in rel:
+                  continue
+              p = pathlib.Path(rel)
+              p.parent.mkdir(parents=True, exist_ok=True)
+              p.write_bytes(z.read(n))
+          PY
+          test -f LICENSE
+          test -f README.md
+          test -f main.ts
+          test -f vendor/makefun-game.ts
+          test -f game/index.html
+          test "$(find screenshots -type f -name '*.png' | wc -l)" -eq 4
+          rm kart-repo-upload.zip .github/workflows/unpack.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git status --short
+          git commit -m "Add Neon Harbor Kart"
+          git push
